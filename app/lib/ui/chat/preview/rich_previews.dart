@@ -10,9 +10,6 @@ const _pageAssetBytes = 128 * 1024 * 1024;
 /// Sound files are downloaded for playback up to this size.
 const _audioBytes = 256 * 1024 * 1024;
 
-/// Whether this platform plays sound and video in the app (`dsh/media_video`).
-bool get _playsMedia => defaultTargetPlatform != TargetPlatform.iOS;
-
 // ── Web pages and SVG ───────────────────────────────────────────────────────
 
 enum _Backdrop { light, dark, checker }
@@ -349,6 +346,7 @@ class _AudioPreviewState extends ConsumerState<_AudioPreview> with WidgetsBindin
   double? _seeking;
   bool _commanding = false;
   bool _polling = false;
+  bool _autoplay = false;
   double _speed = 1;
   bool _canSpeed = true;
   Timer? _poller;
@@ -388,6 +386,7 @@ class _AudioPreviewState extends ConsumerState<_AudioPreview> with WidgetsBindin
 
   Future<void> _load() async {
     final generation = ++_generation;
+    _autoplay = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _poller?.cancel();
     final previous = _handle;
     setState(() {
@@ -422,7 +421,7 @@ class _AudioPreviewState extends ConsumerState<_AudioPreview> with WidgetsBindin
       });
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         _startPolling();
-        await _command((texture) => _player.play(texture));
+        if (_autoplay) await _command((texture) => _player.play(texture));
       }
     } catch (error) {
       if (mounted && generation == _generation) _fail(error);
@@ -498,6 +497,7 @@ class _AudioPreviewState extends ConsumerState<_AudioPreview> with WidgetsBindin
     if (state == AppLifecycleState.resumed) {
       if (_handle != null) _startPolling();
     } else {
+      _autoplay = false;
       _poller?.cancel();
       _poller = null;
     }

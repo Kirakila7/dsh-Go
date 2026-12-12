@@ -4,7 +4,7 @@
 // rendered pages, CSV / TSV / XLSX as tables, web pages and SVG rendered (or
 // as source), sound and video played, a ZIP's contents listed. The preview
 // follows its file (`workspaceFiles/changes`) and reloads when it changes.
-// Anything else opens in an Android app.
+// Other formats can be opened in another app.
 
 import 'dart:async';
 import 'dart:convert';
@@ -126,9 +126,9 @@ PreviewMode previewModeOf(String path, {bool officeToPdf = false}) {
     ArtifactKind.image => ext == 'svg' ? PreviewMode.svg : PreviewMode.image,
     ArtifactKind.pdf => PreviewMode.pdf,
     ArtifactKind.markdown => PreviewMode.markdown,
-    // Played where the app has a player (not iOS); MIDI needs a synthesizer it doesn't have.
-    ArtifactKind.video => _playsMedia ? PreviewMode.video : PreviewMode.unsupported,
-    ArtifactKind.audio => _playsMedia && ext != 'mid' && ext != 'midi' ? PreviewMode.audio : PreviewMode.unsupported,
+    ArtifactKind.video => PreviewMode.video,
+    // The native players decode audio, but do not synthesize MIDI.
+    ArtifactKind.audio => ext == 'mid' || ext == 'midi' ? PreviewMode.unsupported : PreviewMode.audio,
     ArtifactKind.text || ArtifactKind.web || ArtifactKind.other => PreviewMode.text,
     _ => PreviewMode.unsupported,
   };
@@ -160,7 +160,7 @@ bool isTextLikePath(String path) {
 }
 
 /// App 里能直接预览的:位图、PDF、Markdown、文本与代码、CSV / TSV / XLSX、
-/// 网页与 SVG、ZIP 的目录,安卓和鸿蒙上还有音频和视频;
+/// 网页与 SVG、ZIP 的目录、音频和视频。
 /// [officeToPdf](Host 能转换)时还有 Office 文档(转成 PDF 再看)。
 bool artifactPreviewable(Artifact artifact, {bool officeToPdf = false}) {
   final mode = previewModeOf(artifact.path, officeToPdf: officeToPdf);

@@ -109,7 +109,7 @@ class MediaVideoHandle {
   final int durationMs;
   final int rotation;
 
-  /// What a sound file says about itself, where it does (Android).
+  /// Title and artist when the sound file includes them.
   final String? title;
   final String? artist;
 

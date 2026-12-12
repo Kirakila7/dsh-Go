@@ -31,8 +31,10 @@ class SpeechChannelContract(unittest.TestCase):
             'dsh/secrets', 'dsh/streaming_asr', 'dsh/update', 'dsh/web-files', 'dsh/companion_reminders', 'dsh/companion_maps', 'dsh/companion_embeddings',
             'dsh/companion/always_on', 'dsh/companion_screen/state', 'dsh/companion', 'dsh/phone/trace',
         }
-        self.assertFalse(dart_channels - ios_channels - exceptions,
-                         sorted(dart_channels - ios_channels - exceptions))
+        coverage = (ROOT / 'tooling/ios/CHANNEL_COVERAGE.md').read_text()
+        missing = dart_channels - ios_channels
+        self.assertEqual(missing, exceptions)
+        self.assertEqual(missing, set(re.findall(r'^\| `(dsh/[^`]+)`', coverage, re.M)))
 
     def test_shared_speech_channel_is_registered_with_its_methods(self):
         dart = (ROOT / 'app/lib/speech/speech_audio.dart').read_text()
@@ -123,22 +125,23 @@ class IOSProjectSourceContract(unittest.TestCase):
             self.assertEqual(len(matches), 1, (kind, field, value, matches))
             return matches[0]
 
-        def source_files(target_name):
+        def phase_files(target_name, kind='PBXSourcesBuildPhase'):
             target = objects[find('PBXNativeTarget', 'name', target_name)]
             phases = [objects[identifier] for identifier in self.references(target, 'buildPhases')
-                      if self.field(objects[identifier], 'isa') == 'PBXSourcesBuildPhase']
+                      if self.field(objects[identifier], 'isa') == kind]
             self.assertEqual(len(phases), 1, target_name)
             files = set()
             for identifier in self.references(phases[0], 'files'):
                 build_file = objects[identifier]
                 self.assertEqual(self.field(build_file, 'isa'), 'PBXBuildFile')
                 file_ref = self.field(build_file, 'fileRef')
-                self.assertEqual(self.field(objects[file_ref], 'isa'), 'PBXFileReference')
+                if kind == 'PBXSourcesBuildPhase':
+                    self.assertEqual(self.field(objects[file_ref], 'isa'), 'PBXFileReference')
                 files.add(file_ref)
             return files
 
-        app_sources = source_files('Runner')
-        unit_sources = source_files('RunnerTests')
+        app_sources = phase_files('Runner')
+        unit_sources = phase_files('RunnerTests')
         test_group = objects[find('PBXGroup', 'path', 'RunnerTests')]
         test_files = {identifier for identifier in self.references(test_group, 'children')
                       if (self.field(objects[identifier], 'path') or '').endswith('.swift')}
@@ -147,9 +150,14 @@ class IOSProjectSourceContract(unittest.TestCase):
         self.assertFalse(app_sources & test_files, 'Unit tests must not compile into Runner')
         self.assertFalse([self.field(objects[identifier], 'path') for identifier in app_sources
                           if (self.field(objects[identifier], 'path') or '').endswith('Tests.swift')])
-        protection = find('PBXFileReference', 'path', 'IOSBackgroundProtection.swift')
-        self.assertIn(protection, app_sources)
-        self.assertNotIn(protection, unit_sources)
+        for source in ('IOSBackgroundProtection.swift', 'MediaVideoChannel.swift'):
+            owner = find('PBXFileReference', 'path', source)
+            self.assertIn(owner, app_sources)
+            self.assertNotIn(owner, unit_sources)
+        fixture = find('PBXFileReference', 'path', 'attachment-fixture.mp4')
+        self.assertIn(fixture, phase_files('RunnerTests', 'PBXResourcesBuildPhase'))
+        self.assertNotIn(fixture, phase_files('Runner', 'PBXResourcesBuildPhase'))
+        self.assertTrue((ROOT / 'app/ios/RunnerTests/attachment-fixture.mp4').is_file())
 
 
 if __name__ == '__main__':

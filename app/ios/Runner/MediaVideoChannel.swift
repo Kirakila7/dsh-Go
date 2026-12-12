@@ -76,10 +76,8 @@ final class IOSMediaVideoChannel: NSObject {
       switch call.method {
       case "play":
         guard UIApplication.shared.applicationState == .active else { return result(attachmentError("background")) }
-        // Autoplay must not clear the coordinator's post-interruption barrier.
         // An unavailable lease leaves the viewer paused, ready for an explicit tap.
-        if args["userInitiated"] as? Bool == true { IOSAudioSessionCoordinator.shared.retry(userInitiated: true) }
-        try? clip.play()
+        try? clip.play(userInitiated: args["userInitiated"] as? Bool == true)
         result(nil)
       case "pause": clip.pause(); result(nil)
       case "seek":
@@ -125,7 +123,9 @@ final class IOSAttachmentPlayer: NSObject, FlutterTexture {
   var frameReady: (() -> Void)?
   private let asset: AVURLAsset
   private let audioOnly: Bool
-  private let audio = IOSAudioSessionLease(role: .nativeMedia)
+  private let coordinator: IOSAudioSessionCoordinator
+  private let openingEnvironment: UUID
+  private let audio: IOSAudioSessionLease
   private var audible = false
   private var requestedRate: Float = 1
   private var statusWatch: NSKeyValueObservation?
@@ -139,7 +139,10 @@ final class IOSAttachmentPlayer: NSObject, FlutterTexture {
   private var disposed = false
   private var duration: Int64 = 0
 
-  init(url: URL, audioOnly: Bool) {
+  init(url: URL, audioOnly: Bool, coordinator: IOSAudioSessionCoordinator = .shared) {
+    self.coordinator = coordinator
+    openingEnvironment = coordinator.environmentGeneration
+    audio = IOSAudioSessionLease(role: .nativeMedia, coordinator: coordinator)
     self.asset = Self.asset(url)
     self.audioOnly = audioOnly
     super.init()
@@ -217,9 +220,13 @@ final class IOSAttachmentPlayer: NSObject, FlutterTexture {
     }
   }
 
-  func play() throws {
+  func play(userInitiated: Bool = false) throws {
     guard isReady, !disposed else { return }
     if audible, !audio.isValid {
+      // Headphones can disconnect while AVPlayer is still preparing, before
+      // there is a lease to revoke. Only a new tap may use the new route.
+      if userInitiated { coordinator.retry(userInitiated: true) }
+      else if coordinator.environmentGeneration != openingEnvironment { return }
       audio.release()
       audio.setOutputStop { [player] in player.pause() }
       try audio.acquire()

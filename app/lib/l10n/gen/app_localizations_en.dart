@@ -14343,7 +14343,7 @@ class L10nEn extends L10n {
 
   @override
   String get mediaVideoUnsupported =>
-      'In-app video playback is not available in this build. Save the video or open it in another app.';
+      'This device can’t play this video here. Try saving it or opening it in another app.';
 
   @override
   String get mediaVideoPlay => 'Play';

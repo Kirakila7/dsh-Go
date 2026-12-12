@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreVideo
 import Foundation
 import XCTest
 @testable import Runner
@@ -31,6 +32,18 @@ final class IOSAttachmentPlayerTests: XCTestCase {
     XCTAssertEqual(info?["durationMs"] as? Int64, 1000)
     XCTAssertEqual(clip.state["playing"] as? Bool, false)
     XCTAssertNotNil(IOSAttachmentPlayer.poster(url))
+    // A reported playback rate alone does not prove Flutter has a frame.
+    let frame = expectation(description: "AVPlayer produced a texture frame")
+    clip.frameReady = { [weak clip] in
+      clip?.frameReady = nil
+      frame.fulfill()
+    }
+    try clip.play()
+    await fulfillment(of: [frame], timeout: 10)
+    clip.pause()
+    let image = try XCTUnwrap(clip.copyPixelBuffer()).takeRetainedValue()
+    XCTAssertEqual(CVPixelBufferGetWidth(image), 48)
+    XCTAssertEqual(CVPixelBufferGetHeight(image), 32)
     await withCheckedContinuation { continuation in clip.seek(600) { continuation.resume() } }
     XCTAssertEqual(clip.state["positionMs"] as? Int64, 600)
     clip.speed(2)
@@ -41,6 +54,7 @@ final class IOSAttachmentPlayerTests: XCTestCase {
     XCTAssertEqual(clip.player.rate, 0)
     clip.close()
     XCTAssertFalse(clip.isReady)
+    XCTAssertNil(clip.copyPixelBuffer())
   }
 
   func testAudioWithoutPictureAndVideoWithoutAudio() async throws {
@@ -57,11 +71,23 @@ final class IOSAttachmentPlayerTests: XCTestCase {
     little(UInt16(2)); little(UInt16(16)); ascii("data"); little(UInt32(1600)); bytes.append(Data(count: 1600))
     try bytes.write(to: url)
     defer { try? FileManager.default.removeItem(at: url) }
-    let clip = IOSAttachmentPlayer(url: url, audioOnly: true)
+    let backend = AudioCoordinatorRecordingBackend()
+    let coordinator = IOSAudioSessionCoordinator(session: backend)
+    let clip = IOSAttachmentPlayer(url: url, audioOnly: true, coordinator: coordinator)
     defer { clip.close() }
     let (info, error) = await prepared(clip)
     XCTAssertNil(error); XCTAssertEqual(info?["width"] as? Int, 0)
     XCTAssertEqual(info?["height"] as? Int, 0); XCTAssertEqual(info?["durationMs"] as? Int64, 100)
+    // A route loss before the first play cannot revoke a not-yet-held lease.
+    coordinator.routeLost()
+    try clip.play()
+    XCTAssertTrue(backend.activations.isEmpty)
+    XCTAssertEqual(clip.player.rate, 0)
+    try clip.play(userInitiated: true)
+    XCTAssertEqual(backend.activations, [true])
+    clip.pause()
+    XCTAssertEqual(backend.activations, [true, false])
+
     let notVideo = IOSAttachmentPlayer(url: url, audioOnly: false)
     defer { notVideo.close() }
     let (_, noVideo) = await prepared(notVideo)

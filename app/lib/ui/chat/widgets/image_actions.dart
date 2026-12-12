@@ -24,7 +24,7 @@ typedef ImageBytes = Future<Uint8List> Function();
 
 /// The toast for a picture that did not reach the gallery.
 String gallerySaveErrorText(String code) => switch (code) {
-  'permission' => wordsForIos ? appL10n.iosPhotosDenied : appL10n.chatImageStorageDenied,
+  'permission' => galleryPermissionDeniedText,
   'unsupported' => appL10n.chatImageCannotSave,
   'download' => appL10n.chatImageDownloadFailed,
   _ => appL10n.chatImageSaveFailed,

@@ -13,6 +13,7 @@ import '../../../state/artifact_files.dart';
 import '../../../state/artifacts.dart';
 import '../../common/brief_notice.dart';
 import '../../theme/app_icons.dart';
+import '../../theme/theme.dart' show AppAccent, DshSurfaces, buildDarkTheme;
 
 /// Capture the Host before navigation; a later active-host switch cannot move
 /// this viewer's download, retry, save or external playback to another Host.
@@ -68,6 +69,7 @@ class _MediaVideoViewerPageState extends State<MediaVideoViewerPage> with Widget
   double? _seeking;
   bool _loading = true;
   bool _polling = false;
+  bool _autoplay = false;
   bool _saving = false;
   bool _external = false;
   bool _commanding = false;
@@ -91,7 +93,7 @@ class _MediaVideoViewerPageState extends State<MediaVideoViewerPage> with Widget
       try {
         await widget.video.close(handle.texture);
       } catch (_) {
-        /* Already released by Android. */
+        /* Already released by the platform. */
       }
     }
   }
@@ -108,6 +110,7 @@ class _MediaVideoViewerPageState extends State<MediaVideoViewerPage> with Widget
 
   Future<void> _load() async {
     final generation = ++_generation;
+    _autoplay = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _poller?.cancel();
     final previous = _handle;
     setState(() {
@@ -145,7 +148,7 @@ class _MediaVideoViewerPageState extends State<MediaVideoViewerPage> with Widget
         // A new player starts at normal speed.
         _speed = 1;
       });
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) await _play(handle.texture);
+      if (_autoplay) await _play(handle.texture);
       if (!mounted || generation != _generation) return;
       await _poll();
       if (!mounted || generation != _generation || !identical(_handle, handle)) return;
@@ -203,6 +206,8 @@ class _MediaVideoViewerPageState extends State<MediaVideoViewerPage> with Widget
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      // A pending download or open must not autoplay after we return.
+      _autoplay = false;
       _poller?.cancel();
       final handle = _handle;
       if (handle != null) {
@@ -250,7 +255,7 @@ class _MediaVideoViewerPageState extends State<MediaVideoViewerPage> with Widget
       final permission = error is PlatformException && error.code == 'permission';
       messenger.showSnackBar(
         SnackBar(
-          content: Text(permission ? l10n.chatImageStorageDenied : l10n.mediaVideoSaveFailed),
+          content: Text(permission ? galleryPermissionDeniedText : l10n.mediaVideoSaveFailed),
           persist: false,
           action: permission
               ? SnackBarAction(label: l10n.chatGoToSettings, onPressed: widget.gallery.openSettings)
@@ -346,8 +351,9 @@ class _MediaVideoViewerPageState extends State<MediaVideoViewerPage> with Widget
     final l10n = context.l10n;
     final handle = _handle;
     final unsupported = _error is PlatformException && (_error as PlatformException).code == 'unsupported';
+    final surfaces = DshSurfaces.maybeOf(context);
     return Theme(
-      data: Theme.of(context).copyWith(brightness: Brightness.dark, colorScheme: const ColorScheme.dark()),
+      data: buildDarkTheme(accent: surfaces?.accent ?? AppAccent.mist, glassBlur: surfaces?.blurEnabled ?? true),
       child: Scaffold(
         backgroundColor: Colors.black,
         appBar: AppBar(

@@ -5,7 +5,7 @@ import UIKit
 import XCTest
 @testable import Runner
 
-private final class AudioCoordinatorRecordingBackend: IOSAudioSessionBackend {
+final class AudioCoordinatorRecordingBackend: IOSAudioSessionBackend {
   enum Failure: Error { case synthetic }
   enum Timing: Equatable { case beforeChange, afterChange }
   var configuration = IOSAudioSessionConfiguration(category: .soloAmbient, mode: .default, options: [])

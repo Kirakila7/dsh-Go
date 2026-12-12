@@ -1,6 +1,4 @@
-// 「保存到相册」: pictures from a conversation into the
-// phone's gallery through `media/MediaPlugin.kt` (MediaStore on Android 10+,
-// the public Pictures folder before).
+// Photos and videos saved through the phone's system gallery.
 
 import 'dart:async';
 import 'dart:io';
@@ -37,6 +35,9 @@ class MediaChannel {
 }
 
 final mediaChannelProvider = Provider<MediaChannel>((ref) => const MediaChannel());
+
+/// The system feature users need to allow for either a picture or a video.
+String get galleryPermissionDeniedText => wordsForIos ? appL10n.iosPhotosDenied : appL10n.chatImageStorageDenied;
 
 /// Why a picture did not reach the gallery.
 class GallerySaveException implements Exception {

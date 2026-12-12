@@ -189,6 +189,6 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Picks images to send to DSH as attachments.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Saves generated images to your photo library.</string>
+	<string>Saves images and videos you choose to your photo library.</string>
 </dict>
 </plist>
